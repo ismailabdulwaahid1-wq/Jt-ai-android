@@ -1,0 +1,471 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Shared Security Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email_verified == true && request.auth.token.email == 'ismailabdulwaahid1@gmail.com')
+      );
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             data.role in ['USER', 'ADMIN'] &&
+             data.userType in ['STUDENT', 'TEACHER', 'LECTURER', 'RESEARCHER', 'INDEPENDENT'] &&
+             data.educationCategory in [
+               'EARLY_CHILDHOOD', 'PRIMARY', 'JUNIOR_SECONDARY', 'SENIOR_SECONDARY',
+               'UNDERGRADUATE', 'POSTGRADUATE', 'PROFESSIONAL_VOCATIONAL', 'LIFELONG'
+             ] &&
+             data.classOrQualification is string && data.classOrQualification.size() >= 1 && data.classOrQualification.size() <= 80 &&
+             (!('institution' in data) || (data.institution is string && data.institution.size() <= 120)) &&
+             data.subjects is list && data.subjects.size() <= 15 &&
+             (data.subjects.size() == 0 || data.subjects[0] is string) &&
+             data.preferredLanguage is string && data.preferredLanguage.size() >= 2 && data.preferredLanguage.size() <= 40 &&
+             (!('learningGoals' in data) || (data.learningGoals is string && data.learningGoals.size() <= 300)) &&
+             data.preferredCurrency in ['NGN', 'USD'] &&
+             data.subscriptionPlan in ['FREE_TRIAL', 'MONTHLY', 'ANNUAL', 'NONE'] &&
+             data.subscriptionStatus in ['TRIAL', 'ACTIVE', 'EXPIRED', 'CANCELLED'] &&
+             data.trialStartedAt is timestamp &&
+             data.trialEndsAt is timestamp &&
+             (!('subscriptionStartedAt' in data) || data.subscriptionStartedAt is timestamp) &&
+             (!('subscriptionEndsAt' in data) || data.subscriptionEndsAt is timestamp) &&
+             (!('lastPaymentRef' in data) || (data.lastPaymentRef is string && data.lastPaymentRef.size() <= 128)) &&
+             data.aiRequestsCount is int && data.aiRequestsCount >= 0 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidLearningDocument(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.fileType in ['PDF', 'DOCX', 'PPTX', 'TXT', 'IMAGE', 'NOTE'] &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.contentText is string && data.contentText.size() <= 250000 &&
+             data.pageCount is int && data.pageCount >= 1 && data.pageCount <= 10000 &&
+             data.bookmarks is list && data.bookmarks.size() <= 100 &&
+             (data.bookmarks.size() == 0 || data.bookmarks[0] is int) &&
+             data.highlights is list && data.highlights.size() <= 50 &&
+             (data.highlights.size() == 0 || data.highlights[0] is string) &&
+             data.personalNotes is string && data.personalNotes.size() <= 50000 &&
+             (!('lastSummary' in data) || (data.lastSummary is string && data.lastSummary.size() <= 30000)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidTutorConversation(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.educationLevel is string && data.educationLevel.size() >= 1 && data.educationLevel.size() <= 80 &&
+             data.language is string && data.language.size() >= 2 && data.language.size() <= 40 &&
+             data.lastMessagePreview is string && data.lastMessagePreview.size() <= 400 &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidTutorMessage(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.role in ['USER', 'MODEL'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 60000 &&
+             (!('attachmentLabel' in data) || (data.attachmentLabel is string && data.attachmentLabel.size() <= 160)) &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidStudyAsset(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.assetType in ['SUMMARY', 'QUIZ', 'FLASHCARD_DECK', 'LESSON_PLAN', 'ASSIGNMENT', 'STEM_SOLUTION', 'TRANSLATION', 'VISUAL_NOTE'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.educationLevel is string && data.educationLevel.size() >= 1 && data.educationLevel.size() <= 80 &&
+             data.content is string && data.content.size() <= 120000 &&
+             (!('structuredJson' in data) || (data.structuredJson is string && data.structuredJson.size() <= 200000)) &&
+             (!('score' in data) || (data.score is int && data.score >= 0 && data.score <= 1000)) &&
+             (!('totalQuestions' in data) || (data.totalQuestions is int && data.totalQuestions >= 0 && data.totalQuestions <= 1000)) &&
+             (!('sourceDocId' in data) || (data.sourceDocId is string && data.sourceDocId.size() <= 128)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidStudySession(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 80 &&
+             data.dayOfWeek is string && data.dayOfWeek.size() >= 2 && data.dayOfWeek.size() <= 20 &&
+             data.timeLabel is string && data.timeLabel.size() >= 2 && data.timeLabel.size() <= 30 &&
+             data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 600 &&
+             data.reminderEnabled is bool &&
+             data.completed is bool &&
+             (!('goalNote' in data) || (data.goalNote is string && data.goalNote.size() <= 400)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 160)) &&
+             (!('payerName' in data) || (data.payerName is string && data.payerName.size() <= 120)) &&
+             data.transactionRef is string && data.transactionRef.size() >= 6 && data.transactionRef.size() <= 128 &&
+             data.plan in ['MONTHLY', 'ANNUAL'] &&
+             data.currency in ['NGN', 'USD'] &&
+             (data.amount is int || data.amount is float) && data.amount > 0 &&
+             data.gateway in ['OPAY', 'PAYPAL'] &&
+             data.destinationAccount is string && data.destinationAccount.size() >= 4 && data.destinationAccount.size() <= 160 &&
+             (!('gatewayReference' in data) || (data.gatewayReference is string && data.gatewayReference.size() <= 160)) &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 400)) &&
+             (!('confirmedBy' in data) || (data.confirmedBy is string && data.confirmedBy.size() <= 160)) &&
+             (!('confirmedAt' in data) || data.confirmedAt is timestamp) &&
+             data.status in ['PENDING', 'AWAITING_CONFIRMATION', 'VERIFIED', 'FAILED', 'CANCELLED', 'REFUNDED'] &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 160 &&
+             data.category in ['TECHNICAL', 'SUBSCRIPTION', 'PAYMENT', 'FEEDBACK'] &&
+             data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 140 &&
+             data.description is string && data.description.size() >= 5 && data.description.size() <= 3000 &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 2000)) &&
+             data.createdAt is timestamp &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.monthlyPriceNgn is int && data.monthlyPriceNgn >= 0 &&
+             data.annualPriceNgn is int && data.annualPriceNgn >= 0 &&
+             (data.monthlyPriceUsd is int || data.monthlyPriceUsd is float) && data.monthlyPriceUsd >= 0 &&
+             (data.annualPriceUsd is int || data.annualPriceUsd is float) && data.annualPriceUsd >= 0 &&
+             data.trialDays is int && data.trialDays >= 0 && data.trialDays <= 90 &&
+             data.opayAccount is string && data.opayAccount.size() <= 60 &&
+             data.paypalEmail is string && data.paypalEmail.size() <= 160 &&
+             data.maintenanceMode is bool &&
+             data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().role == 'USER' &&
+                       incoming().subscriptionPlan == 'FREE_TRIAL' &&
+                       incoming().subscriptionStatus == 'TRIAL' &&
+                       incoming().trialStartedAt is timestamp &&
+                       incoming().trialStartedAt <= request.time &&
+                       incoming().trialEndsAt is timestamp &&
+                       incoming().trialEndsAt > request.time &&
+                       incoming().trialEndsAt <= request.time + duration.value(8, 'd') &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'role', 'userType',
+                         'educationCategory', 'classOrQualification', 'subjects',
+                         'preferredLanguage', 'preferredCurrency', 'subscriptionPlan',
+                         'subscriptionStatus', 'trialStartedAt', 'trialEndsAt',
+                         'aiRequestsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl', 'role', 'userType',
+                         'educationCategory', 'classOrQualification', 'institution', 'subjects',
+                         'preferredLanguage', 'learningGoals', 'preferredCurrency',
+                         'subscriptionPlan', 'subscriptionStatus', 'trialStartedAt', 'trialEndsAt',
+                         'subscriptionStartedAt', 'subscriptionEndsAt', 'lastPaymentRef',
+                         'aiRequestsCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().trialStartedAt == existing().trialStartedAt &&
+                       incoming().trialEndsAt == existing().trialEndsAt &&
+                       incoming().updatedAt <= request.time &&
+                       (
+                         isAdmin() ||
+                         (
+                           isOwner(userId) &&
+                           incoming().role == existing().role &&
+                           (
+                             // Action 1: Profile & learning preference updates
+                             (
+                               incoming().diff(existing()).affectedKeys().hasOnly([
+                                 'displayName', 'photoUrl', 'userType', 'educationCategory',
+                                 'classOrQualification', 'institution', 'subjects',
+                                 'preferredLanguage', 'learningGoals', 'preferredCurrency', 'updatedAt'
+                               ])
+                             ) ||
+                             // Action 2: Increment AI usage counter
+                             (
+                               incoming().diff(existing()).affectedKeys().hasOnly(['aiRequestsCount', 'updatedAt']) &&
+                               incoming().aiRequestsCount >= existing().aiRequestsCount
+                             ) ||
+                             // Action 3: Cancel subscription (retains read-only access)
+                             (
+                               incoming().diff(existing()).affectedKeys().hasOnly(['subscriptionStatus', 'updatedAt']) &&
+                               incoming().subscriptionStatus == 'CANCELLED'
+                             )
+                           )
+                         )
+                       );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Permanent User Library Documents (Read-Only accessible even after expiry)
+      match /documents/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(docId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'fileType', 'subject', 'contentText',
+                           'pageCount', 'bookmarks', 'highlights', 'personalNotes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'fileType', 'subject', 'contentText',
+                           'pageCount', 'bookmarks', 'highlights', 'personalNotes', 'lastSummary', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidLearningDocument(incoming());
+        allow update: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin()) &&
+                         isValidLearningDocument(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'subject', 'bookmarks', 'highlights', 'personalNotes', 'lastSummary', 'updatedAt'
+                         ]);
+        allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      }
+
+      // AI Personal Tutor Conversations
+      match /conversations/{convId} {
+        allow get: if isValidId(userId) && isValidId(convId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(convId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'subject', 'educationLevel', 'language',
+                           'lastMessagePreview', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'subject', 'educationLevel', 'language',
+                           'lastMessagePreview', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTutorConversation(incoming());
+        allow update: if isValidId(userId) && isValidId(convId) && (isOwner(userId) || isAdmin()) &&
+                         isValidTutorConversation(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'subject', 'educationLevel', 'language', 'lastMessagePreview', 'updatedAt'
+                         ]);
+        allow delete: if isValidId(userId) && isValidId(convId) && (isOwner(userId) || isAdmin());
+
+        match /messages/{msgId} {
+          allow get: if isValidId(userId) && isValidId(convId) && isValidId(msgId) && (isOwner(userId) || isAdmin());
+          allow list: if isValidId(userId) && isValidId(convId) && (isOwner(userId) || isAdmin());
+          allow create: if isValidId(userId) && isValidId(convId) && isValidId(msgId) && isOwner(userId) &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().createdAt <= request.time &&
+                           incoming().keys().hasAll(['userId', 'role', 'text', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'role', 'text', 'attachmentLabel', 'createdAt']) &&
+                           isValidTutorMessage(incoming());
+          allow update: if false;
+          allow delete: if isValidId(userId) && isValidId(convId) && isValidId(msgId) && (isOwner(userId) || isAdmin());
+        }
+      }
+
+      // Saved Summaries, Quizzes, Flashcards, Lesson Plans, STEM Solutions, Translations
+      match /studyAssets/{assetId} {
+        allow get: if isValidId(userId) && isValidId(assetId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(assetId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().keys().hasAll([
+                           'userId', 'assetType', 'title', 'subject', 'educationLevel',
+                           'content', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'assetType', 'title', 'subject', 'educationLevel',
+                           'content', 'structuredJson', 'score', 'totalQuestions', 'sourceDocId',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidStudyAsset(incoming());
+        allow update: if isValidId(userId) && isValidId(assetId) && (isOwner(userId) || isAdmin()) &&
+                         isValidStudyAsset(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'content', 'structuredJson', 'score', 'totalQuestions', 'updatedAt'
+                         ]);
+        allow delete: if isValidId(userId) && isValidId(assetId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Study Planner Sessions
+      match /studySessions/{sessionId} {
+        allow get: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(sessionId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'subject', 'dayOfWeek', 'timeLabel',
+                           'durationMinutes', 'reminderEnabled', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'subject', 'dayOfWeek', 'timeLabel',
+                           'durationMinutes', 'reminderEnabled', 'completed', 'goalNote', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidStudySession(incoming());
+        allow update: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin()) &&
+                         isValidStudySession(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'subject', 'dayOfWeek', 'timeLabel', 'durationMinutes',
+                           'reminderEnabled', 'completed', 'goalNote', 'updatedAt'
+                         ]);
+        allow delete: if isValidId(userId) && isValidId(sessionId) && (isOwner(userId) || isAdmin());
+      }
+
+      // User Payment Records (Owner submits PENDING -> AWAITING_CONFIRMATION; only Admin confirms VERIFIED)
+      match /payments/{paymentId} {
+        allow get: if isValidId(userId) && isValidId(paymentId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isValidId(userId) && isValidId(paymentId) && isOwner(userId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().status == 'PENDING' &&
+                         incoming().createdAt <= request.time &&
+                         incoming().updatedAt <= request.time &&
+                         incoming().keys().hasAll([
+                           'userId', 'transactionRef', 'plan', 'currency', 'amount',
+                           'gateway', 'destinationAccount', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'userEmail', 'payerName', 'transactionRef', 'plan', 'currency', 'amount',
+                           'gateway', 'destinationAccount', 'gatewayReference', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPayment(incoming());
+        allow update: if isValidId(userId) && isValidId(paymentId) &&
+                         isValidPayment(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().transactionRef == existing().transactionRef &&
+                         incoming().updatedAt <= request.time &&
+                         (
+                           isAdmin() ||
+                           (
+                             isOwner(userId) &&
+                             existing().status == 'PENDING' &&
+                             (
+                               (
+                                 incoming().status == 'AWAITING_CONFIRMATION' &&
+                                 incoming().gatewayReference is string &&
+                                 incoming().gatewayReference.size() >= 4 &&
+                                 incoming().diff(existing()).affectedKeys().hasOnly(['status', 'gatewayReference', 'payerName', 'updatedAt'])
+                               ) ||
+                               (
+                                 incoming().status in ['FAILED', 'CANCELLED'] &&
+                                 incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+                               )
+                             )
+                           )
+                         );
+        allow delete: if false;
+      }
+    }
+
+    // Collection-group read for Admin Revenue & Transaction monitoring
+    match /{path=**}/payments/{paymentId} {
+      allow get, list: if isAdmin();
+    }
+
+    // Customer Support Tickets
+    match /supportTickets/{ticketId} {
+      allow get: if isValidId(ticketId) && isSignedIn() && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(ticketId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().createdAt <= request.time &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().keys().hasAll([
+                         'userId', 'userEmail', 'category', 'subject', 'description', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userEmail', 'category', 'subject', 'description', 'status', 'adminReply', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidSupportTicket(incoming());
+      allow update: if isAdmin() && isValidId(ticketId) &&
+                       isValidSupportTicket(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // Admin registry
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list, write: if isAdmin();
+    }
+
+    // Platform App Configuration
+    match /appConfig/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(configId) &&
+                               incoming().updatedAt <= request.time &&
+                               isValidAppConfig(incoming());
+      allow delete: if false;
+    }
+  }
+}

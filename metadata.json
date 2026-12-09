@@ -1,0 +1,6 @@
+{
+  "name": "JT AI",
+  "description": "Learn Smarter. Understand Better. Achieve More. AI-powered educational platform supporting all levels of education from early childhood through postgraduate and lifelong learning.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

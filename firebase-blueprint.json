@@ -1,0 +1,226 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private JT AI user profile, educational level preferences, and subscription/trial status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "photoUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "ADMIN"] },
+        "userType": { "type": "string", "enum": ["STUDENT", "TEACHER", "LECTURER", "RESEARCHER", "INDEPENDENT"] },
+        "educationCategory": {
+          "type": "string",
+          "enum": ["EARLY_CHILDHOOD", "PRIMARY", "JUNIOR_SECONDARY", "SENIOR_SECONDARY", "UNDERGRADUATE", "POSTGRADUATE", "PROFESSIONAL_VOCATIONAL", "LIFELONG"]
+        },
+        "classOrQualification": { "type": "string" },
+        "institution": { "type": "string" },
+        "subjects": { "type": "array", "description": "Up to 15 subjects of interest" },
+        "preferredLanguage": { "type": "string" },
+        "learningGoals": { "type": "string" },
+        "preferredCurrency": { "type": "string", "enum": ["NGN", "USD"] },
+        "subscriptionPlan": { "type": "string", "enum": ["FREE_TRIAL", "MONTHLY", "ANNUAL", "NONE"] },
+        "subscriptionStatus": { "type": "string", "enum": ["TRIAL", "ACTIVE", "EXPIRED", "CANCELLED"] },
+        "trialStartedAt": { "type": "string", "format": "date-time", "description": "ServerTimestamp" },
+        "trialEndsAt": { "type": "string", "format": "date-time", "description": "7 days after trialStartedAt" },
+        "subscriptionStartedAt": { "type": "string", "format": "date-time" },
+        "subscriptionEndsAt": { "type": "string", "format": "date-time" },
+        "lastPaymentRef": { "type": "string" },
+        "aiRequestsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "ServerTimestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "ServerTimestamp" }
+      },
+      "required": [
+        "userId", "displayName", "email", "role", "userType",
+        "educationCategory", "classOrQualification", "subjects",
+        "preferredLanguage", "preferredCurrency", "subscriptionPlan",
+        "subscriptionStatus", "trialStartedAt", "trialEndsAt",
+        "aiRequestsCount", "createdAt", "updatedAt"
+      ]
+    },
+    "LearningDocument": {
+      "title": "LearningDocument",
+      "description": "Uploaded or imported book, PDF, DOCX, PPTX, TXT, or scanned notes in the user's permanent library.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "fileType": { "type": "string", "enum": ["PDF", "DOCX", "PPTX", "TXT", "IMAGE", "NOTE"] },
+        "subject": { "type": "string" },
+        "contentText": { "type": "string" },
+        "pageCount": { "type": "integer" },
+        "bookmarks": { "type": "array" },
+        "highlights": { "type": "array" },
+        "personalNotes": { "type": "string" },
+        "lastSummary": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "fileType", "subject", "contentText", "pageCount", "bookmarks", "highlights", "personalNotes", "createdAt", "updatedAt"]
+    },
+    "TutorConversation": {
+      "title": "TutorConversation",
+      "description": "AI Personal Tutor conversation thread metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "educationLevel": { "type": "string" },
+        "language": { "type": "string" },
+        "lastMessagePreview": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "educationLevel", "language", "lastMessagePreview", "createdAt", "updatedAt"]
+    },
+    "TutorMessage": {
+      "title": "TutorMessage",
+      "description": "Individual turn in an AI Personal Tutor conversation.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "MODEL"] },
+        "text": { "type": "string" },
+        "attachmentLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    },
+    "StudyAsset": {
+      "title": "StudyAsset",
+      "description": "Saved summaries, quizzes, flashcard decks, lesson plans, assignment guides, STEM solutions, translations, and visual notes.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "assetType": {
+          "type": "string",
+          "enum": ["SUMMARY", "QUIZ", "FLASHCARD_DECK", "LESSON_PLAN", "ASSIGNMENT", "STEM_SOLUTION", "TRANSLATION", "VISUAL_NOTE"]
+        },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "educationLevel": { "type": "string" },
+        "content": { "type": "string" },
+        "structuredJson": { "type": "string" },
+        "score": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "sourceDocId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "assetType", "title", "subject", "educationLevel", "content", "createdAt", "updatedAt"]
+    },
+    "StudySession": {
+      "title": "StudySession",
+      "description": "Scheduled study timetable entry and goal.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subject": { "type": "string" },
+        "dayOfWeek": { "type": "string" },
+        "timeLabel": { "type": "string" },
+        "durationMinutes": { "type": "integer" },
+        "reminderEnabled": { "type": "boolean" },
+        "completed": { "type": "boolean" },
+        "goalNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "subject", "dayOfWeek", "timeLabel", "durationMinutes", "reminderEnabled", "completed", "createdAt", "updatedAt"]
+    },
+    "PaymentRecord": {
+      "title": "PaymentRecord",
+      "description": "NGN (OPay) or USD (PayPal) subscription payment ledger entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "transactionRef": { "type": "string" },
+        "plan": { "type": "string", "enum": ["MONTHLY", "ANNUAL"] },
+        "currency": { "type": "string", "enum": ["NGN", "USD"] },
+        "amount": { "type": "number" },
+        "gateway": { "type": "string", "enum": ["OPAY", "PAYPAL"] },
+        "destinationAccount": { "type": "string" },
+        "gatewayReference": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "VERIFIED", "FAILED", "CANCELLED", "REFUNDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "transactionRef", "plan", "currency", "amount", "gateway", "destinationAccount", "status", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support, payment inquiry, and technical problem report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string", "format": "email" },
+        "category": { "type": "string", "enum": ["TECHNICAL", "SUBSCRIPTION", "PAYMENT", "FEEDBACK"] },
+        "subject": { "type": "string" },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "adminReply": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "userEmail", "category", "subject", "description", "status", "createdAt", "updatedAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Platform pricing, trial duration, and gateway destination configuration.",
+      "type": "object",
+      "properties": {
+        "monthlyPriceNgn": { "type": "integer" },
+        "annualPriceNgn": { "type": "integer" },
+        "monthlyPriceUsd": { "type": "number" },
+        "annualPriceUsd": { "type": "number" },
+        "trialDays": { "type": "integer" },
+        "opayAccount": { "type": "string" },
+        "paypalEmail": { "type": "string" },
+        "maintenanceMode": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["monthlyPriceNgn", "annualPriceNgn", "monthlyPriceUsd", "annualPriceUsd", "trialDays", "opayAccount", "paypalEmail", "maintenanceMode", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account, educational level profile, and subscription status."
+    },
+    "/users/{userId}/documents/{docId}": {
+      "schema": { "$ref": "#/entities/LearningDocument" },
+      "description": "User-uploaded books, notes, and study documents (preserved permanently)."
+    },
+    "/users/{userId}/conversations/{convId}": {
+      "schema": { "$ref": "#/entities/TutorConversation" },
+      "description": "AI Personal Tutor conversation threads."
+    },
+    "/users/{userId}/conversations/{convId}/messages/{msgId}": {
+      "schema": { "$ref": "#/entities/TutorMessage" },
+      "description": "Messages inside an AI Tutor conversation."
+    },
+    "/users/{userId}/studyAssets/{assetId}": {
+      "schema": { "$ref": "#/entities/StudyAsset" },
+      "description": "Saved summaries, quizzes, flashcards, lesson plans, assignments, STEM solutions, translations."
+    },
+    "/users/{userId}/studySessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/StudySession" },
+      "description": "Study planner timetable and reminders."
+    },
+    "/users/{userId}/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/PaymentRecord" },
+      "description": "Verified and pending NGN/USD payment history."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support tickets and technical bug reports."
+    },
+    "/appConfig/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global JT AI subscription pricing and gateway config."
+    }
+  }
+}
